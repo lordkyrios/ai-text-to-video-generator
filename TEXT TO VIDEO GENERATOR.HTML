@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>AI Text to Video Generator</title>
+  <link href="https://cdn.jsdelivr.net/npm/tailwindcss@2.2.19/dist/tailwind.min.css" rel="stylesheet">
+</head>
+<body class="bg-gray-100 p-6 min-h-screen flex flex-col items-center justify-center">
+
+  <div class="bg-white p-8 rounded-2xl shadow-xl w-full max-w-xl">
+    <h1 class="text-2xl font-bold mb-4 text-center">AI Text to Video Generator</h1>
+
+    <!-- Prompt Input -->
+    <label class="block font-medium mb-2" for="prompt">Enter Prompt</label>
+    <textarea id="prompt" rows="3" class="w-full p-3 border rounded-lg mb-4" placeholder="e.g., This is a test"></textarea>
+
+    <!-- Voice Selection -->
+    <label class="block font-medium mb-2">Select Voice</label>
+    <div class="flex gap-4 mb-4">
+      <label><input type="radio" name="voice" value="male" checked> Male</label>
+      <label><input type="radio" name="voice" value="female"> Female</label>
+    </div>
+
+    <!-- Image Upload -->
+    <label class="block font-medium mb-2" for="imageInput">Upload Background Image</label>
+    <input type="file" id="imageInput" accept="image/*" class="mb-4" />
+
+    <!-- Action Buttons -->
+    <div class="flex flex-col gap-3">
+      <button id="speakBtn" class="bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700">Generate Voice</button>
+      <button id="previewBtn" class="bg-green-600 text-white py-2 rounded-lg hover:bg-green-700">Preview Video</button>
+      <button id="uploadBtn" class="bg-red-600 text-white py-2 rounded-lg hover:bg-red-700">Upload to YouTube</button>
+    </div>
+
+    <!-- Preview Section -->
+    <div class="mt-6 hidden" id="previewSection">
+      <h2 class="text-lg font-semibold mb-2">Preview</h2>
+      <canvas id="videoCanvas" width="480" height="270" class="rounded shadow-md"></canvas>
+      <audio controls id="audioPlayer" class="mt-4 w-full"></audio>
+    </div>
+  </div>
+
+  <!-- JavaScript -->
+  <script>
+    const promptInput = document.getElementById("prompt");
+    const imageInput = document.getElementById("imageInput");
+    const speakBtn = document.getElementById("speakBtn");
+    const previewBtn = document.getElementById("previewBtn");
+    const uploadBtn = document.getElementById("uploadBtn");
+    const canvas = document.getElementById("videoCanvas");
+    const ctx = canvas.getContext("2d");
+    const audioPlayer = document.getElementById("audioPlayer");
+    const previewSection = document.getElementById("previewSection");
+
+    let selectedImage = null;
+    let audioBlob = null;
+
+    // Select Voice
+    function getVoice(gender) {
+      const voices = speechSynthesis.getVoices();
+      return voices.find(v => {
+        return gender === "female"
+          ? v.name.toLowerCase().includes("female") || v.name.toLowerCase().includes("samantha")
+          : v.name.toLowerCase().includes("male") || v.name.toLowerCase().includes("daniel");
+      }) || voices[0];
+    }
+
+    // Speak Prompt
+    speakBtn.addEventListener("click", () => {
+      const text = promptInput.value.trim();
+      if (!text) return alert("Please enter a prompt.");
+      const gender = document.querySelector('input[name="voice"]:checked').value;
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.voice = getVoice(gender);
+      speechSynthesis.speak(utterance);
+    });
+
+    // Load Image
+    imageInput.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        const img = new Image();
+        img.onload = () => selectedImage = img;
+        img.src = event.target.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Preview Canvas + Audio
+    previewBtn.addEventListener("click", async () => {
+      const text = promptInput.value.trim();
+      if (!text || !selectedImage) {
+        alert("Please enter text and upload an image.");
+        return;
+      }
+
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(selectedImage, 0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "white";
+      ctx.font = "20px sans-serif";
+      ctx.fillText(text, 20, 40);
+
+      // Generate simulated audio file using Web Speech API
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.voice = getVoice(document.querySelector('input[name="voice"]:checked').value);
+
+      // Simulate audio (not recordable directly in browser easily)
+      const audio = new Audio();
+      speechSynthesis.speak(utterance);
+      audio.src = ""; // For simulation
+      audioPlayer.src = ""; // Would be filled by real audio blob
+      previewSection.classList.remove("hidden");
+    });
+
+    // Upload to backend
+    uploadBtn.addEventListener("click", async () => {
+      if (!selectedImage || !promptInput.value) {
+        return alert("Please generate a video first.");
+      }
+
+      const formData = new FormData();
+      formData.append("title", promptInput.value);
+      formData.append("description", "Generated using AI");
+      formData.append("image", imageInput.files[0]);
+      formData.append("text", promptInput.value);
+      // You would also add `audioBlob` here if it were created
+
+      try {
+        const response = await fetch("http://localhost:3000/upload", {
+          method: "POST",
+          body: formData
+        });
+
+        const result = await response.json();
+        if (result.url) {
+          alert("✅ Video uploaded!\n" + result.url);
+          window.open(result.url, "_blank");
+        } else {
+          throw new Error("Upload failed");
+        }
+      } catch (err) {
+        alert("❌ Upload failed. Make sure your backend is running.");
+        console.error(err);
+      }
+    });
+
+    // Wait for voices to load
+    window.speechSynthesis.onvoiceschanged = () => {};
+  </script>
+</body>
+</html>
